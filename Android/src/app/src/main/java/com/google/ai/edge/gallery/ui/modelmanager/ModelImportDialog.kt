@@ -61,7 +61,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.ai.edge.gallery.R
-import com.google.ai.edge.gallery.common.isPixel10
 import com.google.ai.edge.gallery.data.Accelerator
 import com.google.ai.edge.gallery.data.BooleanSwitchConfig
 import com.google.ai.edge.gallery.data.Config
@@ -93,11 +92,7 @@ import kotlinx.coroutines.launch
 private const val TAG = "AGModelImportDialog"
 
 private val SUPPORTED_ACCELERATORS: List<Accelerator> =
-  if (isPixel10()) {
-    listOf(Accelerator.CPU)
-  } else {
-    listOf(Accelerator.CPU, Accelerator.GPU, Accelerator.NPU)
-  }
+  listOf(Accelerator.CPU, Accelerator.GPU, Accelerator.NPU)
 
 private val IMPORT_CONFIGS_LLM: List<Config> =
   listOf(
