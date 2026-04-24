@@ -341,13 +341,7 @@ constructor(
           Log.d(TAG, "Successfully added skill from URL: ${skill.name}")
           firebaseAnalytics?.logEvent(
             GalleryEvent.SKILL_MANAGEMENT.id,
-            Bundle().apply {
-              putString("action", "add")
-              putString("source", "remote_url")
-              putString("skill_name", getSkillNameForLogging(skill))
-              putBoolean("is_built_in", skill.builtIn)
-              putString("remote_url", url)
-            },
+            getSkillLoggingParams(skill).apply { putString("action", "add") },
           )
           onSuccess()
         }
@@ -430,7 +424,6 @@ constructor(
 
     viewModelScope.launch(Dispatchers.IO) {
       try {
-        Log.d(TAG, "Validating skill from directory URI: $directoryUri")
 
         // Get the DocumentFile representing the selected directory
         val rootFile = DocumentFile.fromTreeUri(context, directoryUri)
@@ -477,7 +470,6 @@ constructor(
 
           // Create the destination directory.
           if (destDir.exists()) {
-            Log.d(TAG, "Destination directory already exists, deleting: ${destDir.path}")
             deleteSkill(name = skillProto.name)
           }
           if (!destDir.exists()) {
@@ -512,7 +504,6 @@ constructor(
               }
             } else if (source.isFile) {
               try {
-                Log.d(TAG, "Copying file ${source.name} to ${dest.path}")
                 context.contentResolver.openInputStream(source.uri)?.use { inputStream ->
                   dest.outputStream().use { outputStream -> inputStream.copyTo(outputStream) }
                 }
@@ -532,12 +523,7 @@ constructor(
           Log.d(TAG, "Successfully added skill from local import: ${skillWithDir.name}")
           firebaseAnalytics?.logEvent(
             GalleryEvent.SKILL_MANAGEMENT.id,
-            Bundle().apply {
-              putString("action", "add")
-              putString("source", "local_import")
-              putString("skill_name", getSkillNameForLogging(skillWithDir))
-              putBoolean("is_built_in", skillWithDir.builtIn)
-            },
+            getSkillLoggingParams(skillWithDir).apply { putString("action", "add") },
           )
           onSuccess()
         }
@@ -603,15 +589,11 @@ constructor(
       return
     }
 
-    val skillNameToLog = getSkillNameForLogging(skill)
-    Log.d(TAG, "Analytics: skill_management, action=delete, skill_name=${skillNameToLog}")
+    val loggingParams = getSkillLoggingParams(skill)
+    Log.d(TAG, "Analytics: skill_management, action=delete, params=$loggingParams")
     firebaseAnalytics?.logEvent(
       GalleryEvent.SKILL_MANAGEMENT.id,
-      Bundle().apply {
-        putString("action", "delete")
-        putString("skill_name", skillNameToLog)
-        putBoolean("is_built_in", skill.builtIn)
-      },
+      loggingParams.apply { putString("action", "delete") },
     )
 
     // Update state.
@@ -643,17 +625,11 @@ constructor(
     }
 
     for (skill in skillsToDelete) {
-      Log.d(
-        TAG,
-        "Analytics: skill_management, action=delete, skill_name=${getSkillNameForLogging(skill)}",
-      )
+      val loggingParams = getSkillLoggingParams(skill)
+      Log.d(TAG, "Analytics: skill_management, action=delete, params=$loggingParams")
       firebaseAnalytics?.logEvent(
         GalleryEvent.SKILL_MANAGEMENT.id,
-        Bundle().apply {
-          putString("action", "delete")
-          putString("skill_name", getSkillNameForLogging(skill))
-          putBoolean("is_built_in", skill.builtIn)
-        },
+        loggingParams.apply { putString("action", "delete") },
       )
     }
 
@@ -686,10 +662,8 @@ constructor(
 
     firebaseAnalytics?.logEvent(
       GalleryEvent.SKILL_MANAGEMENT.id,
-      Bundle().apply {
+      getSkillLoggingParams(skill.skill).apply {
         putString("action", if (selected) "enable" else "disable")
-        putString("skill_name", getSkillNameForLogging(skill.skill))
-        putBoolean("is_built_in", skill.skill.builtIn)
       },
     )
     val updatedSkills =
@@ -1166,15 +1140,31 @@ constructor(
     dataStoreRepository.setSkills(updatedList)
   }
 
-  private fun getSkillNameForLogging(skill: Skill): String {
+  private fun getSkillSource(skill: Skill): String {
     val isFeatured =
       skill.skillUrl.isNotEmpty() &&
         _uiState.value.featuredSkills.any { it.skillUrl == skill.skillUrl }
-    return if (skill.builtIn || isFeatured) {
-      skill.name
-    } else {
-      "custom_skill"
+    return when {
+      skill.builtIn -> "builtin"
+      isFeatured -> "featured"
+      skill.skillUrl.isNotEmpty() -> "remote_url"
+      skill.importDirName.isNotEmpty() -> "local_import"
+      else -> "unknown"
     }
+  }
+
+  private fun getSkillLoggingParams(skill: Skill): Bundle {
+    val source = getSkillSource(skill)
+    val skillName = if (source == "builtin" || source == "featured") skill.name else "custom_skill"
+    val bundle =
+      Bundle().apply {
+        putString("source", source)
+        putString("skill_name", skillName)
+      }
+    if (skill.skillUrl.isNotEmpty() && (source == "remote_url" || source == "featured")) {
+      bundle.putString("remote_url", skill.skillUrl)
+    }
+    return bundle
   }
 
   private fun getSkillDestinationDir(originalImportDirName: String): File {
